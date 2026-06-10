@@ -1,23 +1,20 @@
 # fpga-realtime-audio-engine
 
-Real-time audio playback engine on Xilinx Artix-7 FPGA. Written entirely in Verilog from scratch -- no IP cores, no soft processor, no OS. PCM samples stream from a preloaded ROM through a dual-clock FIFO to an I2S DAC with **less than 10 ms end-to-end latency**. Ran continuously for hours without a single glitch after solving a clock domain crossing bug that took two days to find.
+Real-time audio playback engine on Xilinx Artix-7 FPGA. Written entirely in Verilog from scratch -- no IP cores, no soft processor, no OS. PCM samples stream from a preloaded ROM through a dual-clock FIFO to an I2S DAC with less than 10 ms end-to-end latency. Ran continuously for hours without a single glitch after solving a clock domain crossing bug that took two days to find.
 
-**Awarded Best Hardware Project at the MSc final showcase.**
 
-[![CI](https://github.com/tanusharma/fpga-realtime-audio-engine/actions/workflows/ci.yml/badge.svg)](https://github.com/tanusharma/fpga-realtime-audio-engine/actions)
-![Verilog](https://img.shields.io/badge/Verilog-RTL-blue)
-![Target](https://img.shields.io/badge/FPGA-Artix--7%20XC7A35T-orange)
-![License](https://img.shields.io/badge/license-MIT-green)
+
+[![CI](https://github.com/tanusharma/fpga-realtime-audio-engine/actions/workflows/ci.yml/badge.svg)](https://github.com/sharmatanu2092/fpga-realtime-audio-engine/actions)
 
 ---
 
-## The Problem and Why It Was Hard
+The Problem and Why It Was Hard
 
-Building a working audio player on FPGA sounds straightforward. Read samples from memory, send them to a DAC at 44.1 kHz. What I did not appreciate until I connected a speaker was how unforgiving real-time audio is. A single corrupted sample -- one sample in 44,100 -- produces an audible click. You cannot hide it behind error handling or a retry. It either works every cycle or it does not work at all.
+Building a working audio player on FPGA sounds straightforward. Read samples from memory, send them to a DAC at 44.1 kHz. What I did not appreciate until I connected a speaker was how unforgiving real-time audio is. A single corrupted sample - one sample in 44,100 - produces an audible click. You cannot hide it behind error handling or a retry. It either works every cycle or it does not work at all.
 
 The first version played audio. But it crackled. The sound had periodic pops, regular as a metronome, at intervals that matched the clock domain boundary crossings.
 
-The root cause was straightforward in hindsight: I had two clock domains running simultaneously. The system clock at 100 MHz drove the ROM read logic and the FSM. The audio clock -- derived from a simple clock divider -- drove the I2S serialiser. I was reading data from the ROM in one domain and using it directly in the other, with no synchronisation between them. Every time a sample value happened to be changing at the moment the audio clock sampled it, the output was garbage.
+The root cause was straightforward in hindsight: I had two clock domains running simultaneously. The system clock at 100 MHz drove the ROM read logic and the FSM. The audio clock - derived from a simple clock divider - drove the I2S serialiser. I was reading data from the ROM in one domain and using it directly in the other, with no synchronisation between them. Every time a sample value happened to be changing at the moment the audio clock sampled it, the output was garbage.
 
 This is a classic CDC (clock domain crossing) problem. The fix required two things: a dual-clock FIFO with gray-code pointer synchronisation to safely transfer data between domains, and a PLL (MMCM on Artix-7) to generate a properly phase-locked audio clock rather than dividing the system clock down crudely.
 
@@ -31,10 +28,10 @@ Both of those changes added resources. The tradeoff was worth it.
 
 The system splits cleanly into two clock domains separated by a single crossing point inside `dc_fifo`.
 
-**System clock domain (100 MHz):**
+System clock domain (100 MHz):
 `controller_fsm` sequences ROM addresses and writes samples into the FIFO write port. It handles Play, Pause, Reset, and underrun recovery. The ROM is a synchronous BRAM initialised at synthesis time from a `.coe` file.
 
-**Audio clock domain (22.5792 MHz, PLL-generated):**
+Audio clock domain (22.5792 MHz, PLL-generated):
 `clock_divider` generates a 44.1 kHz sample tick. `i2s_tx` reads samples from the FIFO read port on each tick and serialises them as a standard I2S frame (BCLK at 2.8224 MHz, LRCLK at 44.1 kHz, SDATA MSB-first).
 
 The FIFO read and write ports run on completely independent clocks. The only mechanism connecting them is the gray-code pointer synchronisation inside `dc_fifo` -- two flip-flop chains that ensure the full and empty flags are computed correctly without any metastable transitions reaching downstream logic.
@@ -59,7 +56,7 @@ The register holding the current ROM sample was written by `sys_clk` and read by
 
 The glitches were periodic because the clock frequencies (100 MHz and the divided audio clock) had a predictable beat frequency where they came close in phase.
 
-**Debugging process:**
+Debugging process:
 
 The first clue was the periodicity. Random metastability would produce random glitches. Periodic glitches meant a deterministic phase relationship between clocks -- which pointed to CDC rather than noise or a logic error.
 
@@ -67,7 +64,7 @@ I confirmed it in Vivado's timing report: the tool had flagged a path crossing c
 
 On the oscilloscope, the output waveform showed clean audio with sharp voltage spikes at regular intervals. Those spikes were the metastable flip-flop outputs settling.
 
-**The fix:**
+The fix:
 
 ```
 sys_clk domain                         audio_clk domain
@@ -78,9 +75,9 @@ sys_clk domain                         audio_clk domain
               rd_ptr (gray-coded) --> sync flops
 ```
 
-`dc_fifo` decouples the two domains completely. The write pointer is converted to Gray code before being synchronised into the read domain, and vice versa. Because Gray code changes only one bit per increment, only one bit can be in a metastable state at any time -- and the two-flop synchroniser chain resolves it within two audio clock cycles before any downstream logic sees it.
+`dc_fifo` decouples the two domains completely. The write pointer is converted to Gray code before being synchronised into the read domain, and vice versa. Because Gray code changes only one bit per increment, only one bit can be in a metastable state at any time - and the two-flop synchroniser chain resolves it within two audio clock cycles before any downstream logic sees it.
 
-The MMCM-generated audio clock replaced the divided clock. The MMCM achieves 0.003% frequency error (22.5786 MHz vs target 22.5792 MHz) using a fractional output divider. The divided clock had 0.3% error -- audible as pitch deviation on sustained tones.
+The MMCM-generated audio clock replaced the divided clock. The MMCM achieves 0.003% frequency error (22.5786 MHz vs target 22.5792 MHz) using a fractional output divider. The divided clock had 0.3% error - audible as pitch deviation on sustained tones.
 
 ---
 
@@ -148,23 +145,23 @@ Adding the dual-clock FIFO and MMCM cost 1027 LUTs, 683 FFs, 2 BRAM blocks, and 
 
 ## Engineering Tradeoffs
 
-**FIFO depth: 16 words vs deeper**
+FIFO depth: 16 words vs deeper
 
 16 words adds 363 microseconds of buffer latency, well below the 10 ms target. A deeper FIFO (e.g. 64 words) would tolerate longer FSM response times but increase BRAM usage. The 16-word choice was validated by observing zero underrun events in sustained playback tests.
 
-**MMCM vs clock divider**
+MMCM vs clock divider
 
 The original clock divider produced a nominally correct frequency but with 0.3% error -- audible on sustained tones as a 1.3 Hz pitch deviation at 440 Hz. The MMCM's fractional divider brings this to 0.003%. The cost is one MMCM primitive and more complex constraints. Worth it for audio applications where frequency accuracy is perceptible.
 
-**Mono vs stereo**
+Mono vs stereo
 
 The current design sends the same 16-bit sample on both I2S left and right channels. True stereo would require either interleaved L/R sample pairs in the ROM (double the BRAM) or two separate FIFO channels. Documented in `docs/future_work.md` as the most impactful next improvement.
 
-**BRAM ROM vs LUTRAM**
+BRAM ROM vs LUTRAM
 
 At 16384 x 16 bits (32 KB), the ROM fits in one RAMB36E1 primitive. Using distributed RAM (LUTs) would consume approximately 512 LUTs -- 2.5% of the device, a significant hit. BRAM is the right choice above 1 KB.
 
-**Blocking assignments in RTL**
+Blocking assignments in RTL
 
 All synthesisable RTL uses non-blocking assignments (`<=`) inside `always @(posedge clk)` blocks. The CI test `test_rtl_structure.py` checks this automatically on every push.
 
@@ -232,41 +229,41 @@ fpga-realtime-audio-engine/
 
 ## Build and Run
 
-**Prerequisites:** Vivado 2022.1+ (free WebPACK edition supports Artix-7), Python 3.9+.
+Prerequisites: Vivado 2022.1+ (free WebPACK edition supports Artix-7), Python 3.9+.
 
-**Load real audio into ROM:**
+Load real audio into ROM:
 ```bash
 pip install numpy scipy
 python3 scripts/wav_to_coe.py your_audio.wav audio_samples.coe --depth 16384
 # Then set ROM_FILE = "audio_samples.coe" in rtl/memory/audio_rom.v
 ```
 
-**Synthesise and build bitstream:**
+Synthesise and build bitstream:
 ```bash
 vivado -mode batch -source scripts/vivado_build.tcl
 # Output: build/audio_engine_top.bit
 ```
 
-**Run a testbench:**
+Run a testbench:
 ```bash
 vivado -mode batch -source scripts/run_sim.tcl -tclargs tb_dc_fifo
 vivado -mode batch -source scripts/run_sim.tcl -tclargs tb_i2s_tx
 vivado -mode batch -source scripts/run_sim.tcl -tclargs tb_audio_engine_top
 ```
 
-**Program the board:**
+Program the board:
 ```bash
 vivado -mode batch -source scripts/program_fpga.tcl \
        -tclargs build/audio_engine_top.bit
 ```
 
-**Run CI checks (no Vivado required):**
+Run CI checks (no Vivado required):
 ```bash
 pip install pytest numpy scipy
 pytest tests/test_rtl_structure.py -v
 ```
 
-**Hardware connections (Basys3):**
+Hardware connections (Basys3):
 
 | FPGA pin | Signal  | PCM5102A pin |
 |----------|---------|--------------|
@@ -301,13 +298,13 @@ pytest tests/test_rtl_structure.py -v
 
 ## What I Learned
 
-**Simulation does not catch CDC bugs.** Vivado behavioural simulation treats all assignments as ideal -- no setup/hold times, no metastability. A design that passes all testbenches can still fail on hardware if there are unsynchronised clock domain crossings. The Timing Report and Clock Interaction Report in Vivado flag these, but only if you read them. I now check both reports before every bitstream generation.
+Simulation does not catch CDC bugs.Vivado behavioural simulation treats all assignments as ideal - no setup/hold times, no metastability. A design that passes all testbenches can still fail on hardware if there are unsynchronised clock domain crossings. The Timing Report and Clock Interaction Report in Vivado flag these, but only if you read them. I now check both reports before every bitstream generation.
 
-**Waveform debugging on hardware is not optional.** The oscilloscope told me what the simulation could not: periodic voltage spikes at the audio output that mapped directly to the clock beat frequency. No amount of simulation time would have revealed that.
+Waveform debugging on hardware is not optional.The oscilloscope told me what the simulation could not: periodic voltage spikes at the audio output that mapped directly to the clock beat frequency. No amount of simulation time would have revealed that.
 
-**Modular RTL pays off at integration.** Each module was tested in isolation with its own testbench before being integrated. When the full system first ran, the only new bug was the CDC issue in the top-level wiring. The modules themselves were clean.
+Modular RTL pays off at integration.Each module was tested in isolation with its own testbench before being integrated. When the full system first ran, the only new bug was the CDC issue in the top-level wiring. The modules themselves were clean.
 
-**Resource tradeoffs have audio consequences.** Switching from a divided clock to the MMCM was a resource cost I could have avoided. But the 0.3% frequency error it was hiding was audible. In audio systems, the specification is not just "it plays" -- it is "it plays correctly at the right pitch."
+Resource tradeoffs have audio consequences. Switching from a divided clock to the MMCM was a resource cost I could have avoided. But the 0.3% frequency error it was hiding was audible. In audio systems, the specification is not just "it plays" -- it is "it plays correctly at the right pitch."
 
 ---
 
@@ -324,7 +321,7 @@ pytest tests/test_rtl_structure.py -v
 ## Author
 
 Tanu Sharma
-[LinkedIn](https://www.linkedin.com/in/sharmatanu20/) | sharma.tanu2092@gmail.com | [GitHub](https://github.com/tanusharma)
+[LinkedIn](https://www.linkedin.com/in/sharmatanu20/) | sharma.tanu2092@gmail.com | [GitHub](https://github.com/sharmatanu2092)
 
 ---
 
