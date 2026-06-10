@@ -1,0 +1,33 @@
+# Vivado build outputs
+build/
+*.bit
+*.dcp
+*.log
+*.jou
+*.str
+*.xpr
+*.runs/
+*.cache/
+*.hw/
+*.ip_user_files/
+*.sim/
+*.srcs/
+.Xil/
+
+# Simulation outputs
+*.vcd
+*.wdb
+
+# Python
+__pycache__/
+*.pyc
+.pytest_cache/
+*.egg-info/
+
+# COE / MEM data files (generated -- not committed)
+*.coe
+*.mem
+
+# OS
+.DS_Store
+Thumbs.db

@@ -1,0 +1,77 @@
+name: CI
+
+on:
+  push:
+    branches: [main, develop]
+  pull_request:
+    branches: [main]
+
+jobs:
+
+  rtl-checks:
+    name: RTL Structure and Coding Rules
+    runs-on: ubuntu-22.04
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+
+      - name: Install dependencies
+        run: pip install pytest numpy scipy
+
+      - name: Run RTL structure checks
+        run: pytest tests/test_rtl_structure.py -v
+
+  wav-converter:
+    name: WAV to COE Converter
+    runs-on: ubuntu-22.04
+    needs: rtl-checks
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - run: pip install numpy scipy
+
+      - name: Generate test sine wave and convert to COE
+        run: |
+          python - <<'EOF'
+          import numpy as np, sys
+          sys.path.insert(0, 'scripts')
+          from wav_to_coe import to_int16, write_coe
+
+          # 1 kHz sine, 1 second at 44100 Hz, 16384 samples
+          t   = np.linspace(0, 1.0, 44100, endpoint=False)
+          sig = np.sin(2 * np.pi * 1000 * t)
+          i16 = to_int16(sig)
+          write_coe('/tmp/test_sine.coe', i16, depth=16384)
+
+          with open('/tmp/test_sine.coe') as f:
+              content = f.read()
+          assert 'memory_initialization_radix  = 16' in content
+          assert content.strip().endswith(';')
+          lines = [l for l in content.splitlines() if l.strip()
+                   and not l.startswith('memory')]
+          assert len(lines) == 16384, f"Expected 16384 data lines, got {len(lines)}"
+          print(f"PASS: COE file has {len(lines)} entries")
+          EOF
+
+  lint:
+    name: Python Lint
+    runs-on: ubuntu-22.04
+
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - run: pip install ruff
+      - run: ruff check scripts/ tests/ --ignore E501,E402,F401
